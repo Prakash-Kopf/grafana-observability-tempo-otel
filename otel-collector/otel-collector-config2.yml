@@ -1,0 +1,42 @@
+receivers:
+  otlp:
+    protocols:
+      http: # For Traces/Metrics from app & Logs from FluentBit
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+exporters:
+  # 1. For Metrics
+  prometheus:
+    endpoint: 0.0.0.0:8889 # Port for Prometheus to scrape
+    
+  # 2. For Traces
+  otlphttp:
+    endpoint: "http://tempo:4318/v1/traces" # Send to Tempo
+  
+  # 3. For Logs
+  loki:
+    endpoint: "http://loki:3100/loki/api/v1/push" # Send to Loki
+
+  # 4. For Debugging
+  debug:
+    loglevel: debug
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp, logging] # Send traces to Tempo
+    
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus, logging] # Send metrics to Prometheus
+    
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [loki, logging] # Send logs to Loki

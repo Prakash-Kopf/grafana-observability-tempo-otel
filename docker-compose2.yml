@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  # 1. Our Python App
+  app:
+    build: /home/ubuntu/gem-app/app
+    ports:
+      - "5000:5000"
+    logging:
+      driver: "json-file"
+
+  # 2. FluentBit
+  fluentbit:
+    image: fluent/fluent-bit:latest
+    volumes:
+      - /home/ubuntu/gem-app/fluentbit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf
+      - /var/lib/docker/containers:/var/log/containers:ro
+    depends_on:
+      - otel-collector
+
+  # 3. OTel Collector
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest # <-- Verified "contrib"
+    volumes:
+      - /home/ubuntu/gem-app/otel-collector/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml
+    ports:
+      - "4318:4318"  # OTLP HTTP receiver
+      - "8889:8889"  # Prometheus scrape port
+    depends_on:
+      - loki
+      - tempo
+      - prometheus
+
+  # 4. Grafana
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - /home/ubuntu/gem-app/grafana:/etc/grafana/provisioning/datasources
+      - grafana-data:/var/lib/grafana # <-- This line needs the definition below
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+
+  # --- NEW SERVICES ---
+
+  # 5. Prometheus (For Metrics)
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - /home/ubuntu/gem-app/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+
+  # 6. Loki (For Logs)
+  loki:
+    image: grafana/loki:latest
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml # Uses default config
+
+  # 7. Tempo (For Traces)
+  tempo:
+    image: grafana/tempo:latest
+    volumes:
+      - /home/ubuntu/gem-app/tempo/tempo.yml:/etc/tempo/tempo.yml
+    ports:
+      - "3200:3200" # Tempo UI port
+    command: -config.file=/etc/tempo/tempo.yml
+
+# --- ADD THIS SECTION ---
+# This defines the named volume for Grafana
+volumes:
+  grafana-data: {}
